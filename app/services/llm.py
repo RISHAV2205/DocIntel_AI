@@ -6,9 +6,9 @@ from app.core.logging import get_logger
 
 load_dotenv()
 
-HF_TOKEN = os.getenv("HF_TOKEN")
+HF_TOKEN = os.getenv("GROQ_API_KEY")
 
-API_URL = "https://router.huggingface.co/v1/chat/completions"
+API_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 headers = {
     "Authorization": f"Bearer {HF_TOKEN}",
@@ -19,14 +19,14 @@ logger = get_logger(__name__)
 
 def generate_answer(prompt):
     payload = {
-        "model": "deepseek-ai/DeepSeek-V4-Flash",
+        "model": "openai/gpt-oss-20b",
         "messages": [
             {
                 "role": "user",
                 "content": prompt
             }
         ],
-        "max_tokens": 300,
+        "max_tokens": 200,
         "temperature": 0.5
     }
     response = requests.post(
@@ -36,7 +36,7 @@ def generate_answer(prompt):
     )
 
     logger.info("LLM response received: status_code=%s", response.status_code)
-
+    print(response.status_code)
     if response.status_code != 200:
         logger.error("LLM request failed: status_code=%s", response.status_code)
         return "LLM Error"
@@ -55,7 +55,7 @@ def generate_answer_stream(prompt: str):
     HuggingFace router supports OpenAI-compatible SSE streaming.
     """
     payload = {
-        "model": "deepseek-ai/DeepSeek-V4-Flash",
+        "model": "openai/gpt-oss-20b",
         "messages": [{"role": "user", "content": prompt}],
         "max_tokens": 100,
         "temperature": 0.5,

@@ -123,7 +123,7 @@ class ChatMessageService:
         self.messages.save(chat_id, "assistant", "".join(full_answer))
         yield "data: [DONE]\n\n"
 
-    def _build_prompt(self, chat_id: int, user_id: int, query: str) -> tuple[str, list[str]]:
+    def   _build_prompt(self, chat_id: int, user_id: int, query: str) -> tuple[str, list[str]]:
         chunks = retrieve_chunks(
             question=query,
             db=self.db,

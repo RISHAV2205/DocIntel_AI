@@ -4,7 +4,8 @@ from app import models
 from app.services.text_extractor import extract_text
 from app.services.document_processor import process_extracted_text
 from app.services.embedding import EmbeddingService
-from app.services.storage import download_file   # ✅ NEW
+from app.services.storage import download_file  
+ 
 import os
 import tempfile
 from app.core.logging import get_logger
@@ -32,7 +33,7 @@ def process_document_task(self, document_id: int):
 
         # Step 1 — download file from S3
         file_bytes = download_file(document.file_path)
-        logger.info("File downloaded successfully")
+        logger.info("File downloaded successfully") 
 
         # save to temp file — extract_text() expects a file path
         file_ext = os.path.splitext(document.filename)[1]
@@ -53,12 +54,13 @@ def process_document_task(self, document_id: int):
         logger.info(f"Created {len(chunks)} chunks")
 
         # Step 4 — embed and store
-        embedding_service = EmbeddingService()
         batch_size = 32
+        ob=EmbeddingService()
         for batch_start in range(0, len(chunks), batch_size):
             batch = chunks[batch_start:batch_start + batch_size]
             logger.info(f"Generating embeddings for batch "f"{batch_start // batch_size + 1}")
-            embeddings = embedding_service.generate_embeddings_batch(batch)
+            embeddings = ob.generate_embeddings_batch(batch)
+               
             for i, (chunk_text, vector) in enumerate(zip(batch, embeddings)):
                 chunk = models.DocumentChunk(
                     document_id=document.id,

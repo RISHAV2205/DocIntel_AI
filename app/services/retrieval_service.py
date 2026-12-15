@@ -42,9 +42,7 @@ def retrieve_chunks(
     chunk_ids = [row[0] for row in rows]
     chunk_texts = [row[1] for row in rows]
 
-    # ─────────────────────────────────────────
-    # STEP 2 — Vector Search via pgvector
-    # ─────────────────────────────────────────
+    
     # Embed the query using Jina API
     # Then find top_k most similar chunks using cosine distance
     # <=> is pgvector cosine distance operator
@@ -74,9 +72,7 @@ def retrieve_chunks(
     for rank, row in enumerate(vector_rows):
         vector_ranks[row[0]] = rank
 
-    # ─────────────────────────────────────────
-    # STEP 3 — BM25 Keyword Search
-    # ─────────────────────────────────────────
+
     # Build BM25 index from all chunk texts
     # BM25 scores based on:
     # - How many times query words appear in chunk
