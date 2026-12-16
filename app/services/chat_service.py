@@ -54,7 +54,9 @@ class PromptBuilder:
     """Builds prompts for document-grounded chat answers."""
 
     def build(self, history: str, chunks: list[dict], question: str) -> str:
-        context = "\n\n".join(chunk["text"] for chunk in chunks)
+        context = "\n\n".join(
+            f'[{chunk["citation_id"]}] {chunk["text"]}' for chunk in chunks
+        )
         return f"""
 You are a helpful AI assistant. Give short and straightforward answers strictly from the context. Do not hallucinate.
 
@@ -67,7 +69,8 @@ Retrieved Context:
 Current User Question:
 {question}
 
-Answer naturally and clearly. If context not found say directly that you don't know.
+Answer naturally and clearly. Cite supported claims using the supplied labels, for example [S1].
+Only use citation labels included in the retrieved context. If context does not support an answer, say so.
 """
 
 
@@ -83,20 +86,8 @@ class ChatMessageService:
     def send_message(self, chat_id: int, user_id: int, query: str) -> dict:
         self.chat_access.ensure_owned_by(chat_id, user_id)
         self.messages.save(chat_id, "user", query)
-
-        cache_key = self._cache_key(user_id, query)
-        cached_answer = redis_client.get(cache_key)
-        if cached_answer:
-            self.messages.save(chat_id, "assistant", cached_answer)
-            return {
-                "chat_id": chat_id,
-                "response": cached_answer,
-                "source": "redis_cache",
-            }
-
         prompt, chunks = self._build_prompt(chat_id, user_id, query)
         answer = generate_answer(prompt)
-        redis_client.set(cache_key, answer, ex=3600)
         self.messages.save(chat_id, "assistant", answer)
 
         return {
@@ -110,17 +101,19 @@ class ChatMessageService:
     ) -> Iterator[str]:
         self.chat_access.ensure_owned_by(chat_id, user_id)
         self.messages.save(chat_id, "user", query)
-        prompt, _ = self._build_prompt(chat_id, user_id, query)
+        prompt, chunks = self._build_prompt(chat_id, user_id, query)
 
-        return self._stream_answer(chat_id, prompt)
+        return self._stream_answer(chat_id, prompt, chunks)
 
-    def _stream_answer(self, chat_id: int, prompt: str) -> Iterator[str]:
+    def _stream_answer(self, chat_id: int, prompt: str, chunks: list[dict]) -> Iterator[str]:
         full_answer: list[str] = []
         for token in generate_answer_stream(prompt):
             full_answer.append(token)
             yield f"data: {token}\n\n"
 
         self.messages.save(chat_id, "assistant", "".join(full_answer))
+        import json
+        yield f"event: sources\ndata: {json.dumps(chunks)}\n\n"
         yield "data: [DONE]\n\n"
 
     def   _build_prompt(self, chat_id: int, user_id: int, query: str) -> tuple[str, list[dict]]:
@@ -137,9 +130,9 @@ class ChatMessageService:
                 detail="No document chunks found. Please upload a document first.",
             )
 
+        for index, chunk in enumerate(chunks, start=1):
+            chunk["citation_id"] = f"S{index}"
+
         history = self.messages.get_recent_history(chat_id)
         return self.prompt_builder.build(history, chunks, query), chunks
 
-    @staticmethod
-    def _cache_key(user_id: int, query: str) -> str:
-        return f"user:{user_id}:query:{query}"

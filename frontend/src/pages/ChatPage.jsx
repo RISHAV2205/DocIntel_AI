@@ -116,7 +116,7 @@ function ChatPage() {
             const response = await API.post(`/chat/${activeChatId}/message`, { query });
             setMessages((currentMessages) => [
                 ...currentMessages,
-                { id: `assistant-${Date.now()}`, role: "assistant", content: response.data.response },
+                { id: `assistant-${Date.now()}`, role: "assistant", content: response.data.response, sources: response.data.sources || [] },
             ]);
         } catch (requestError) {
             setMessages((currentMessages) => currentMessages.filter((item) => item.id !== temporaryId));
@@ -203,6 +203,17 @@ function ChatPage() {
                         <article className={`message ${item.role}`} key={item.id || index}>
                             <strong>{item.role === "user" ? "You" : "Assistant"}</strong>
                             <p>{item.content}</p>
+                            {item.sources?.length > 0 && (
+                                <div className="message-sources">
+                                    <strong>Sources</strong>
+                                    {item.sources.map((source) => (
+                                        <details key={source.citation_id}>
+                                            <summary>[{source.citation_id}] {source.filename} — {source.page_number ? `Page ${source.page_number}` : "Page unavailable"} (chunk {source.chunk_index})</summary>
+                                            <p>{source.text}</p>
+                                        </details>
+                                    ))}
+                                </div>
+                            )}
                         </article>
                     ))}
                 </div>
