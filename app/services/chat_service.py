@@ -53,8 +53,8 @@ class MessageService:
 class PromptBuilder:
     """Builds prompts for document-grounded chat answers."""
 
-    def build(self, history: str, chunks: list[str], question: str) -> str:
-        context = "\n\n".join(chunks)
+    def build(self, history: str, chunks: list[dict], question: str) -> str:
+        context = "\n\n".join(chunk["text"] for chunk in chunks)
         return f"""
 You are a helpful AI assistant. Give short and straightforward answers strictly from the context. Do not hallucinate.
 
@@ -123,7 +123,7 @@ class ChatMessageService:
         self.messages.save(chat_id, "assistant", "".join(full_answer))
         yield "data: [DONE]\n\n"
 
-    def   _build_prompt(self, chat_id: int, user_id: int, query: str) -> tuple[str, list[str]]:
+    def   _build_prompt(self, chat_id: int, user_id: int, query: str) -> tuple[str, list[dict]]:
         chunks = retrieve_chunks(
             question=query,
             db=self.db,

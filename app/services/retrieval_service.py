@@ -18,7 +18,7 @@ def retrieve_chunks(
     user_id: int,
     top_k: int = 10,      # candidates from each search method
     final_k: int = 5      # final chunks after fusion
-) -> list[str]:
+) -> list[dict]:
 
     # ─────────────────────────────────────────
     # STEP 1 — Fetch ALL chunks for this user
@@ -41,6 +41,19 @@ def retrieve_chunks(
     # separate IDs and texts
     chunk_ids = [row[0] for row in rows]
     chunk_texts = [row[1] for row in rows]
+    chunk_metadata = {
+        row[0]: {
+            "chunk_id": row[0], "document_id": row[1], "filename": row[2],
+            "chunk_index": row[3], "page_number": row[4], "text": row[5],
+        }
+        for row in db.execute(
+            text("""SELECT dc.id, dc.document_id, d.filename, dc.chunk_index,
+                      dc.page_number, dc.chunk_text
+               FROM document_chunks dc JOIN documents d ON dc.document_id = d.id
+               WHERE d.owner_id = :user_id"""),
+            {"user_id": user_id},
+        ).fetchall()
+    }
 
     
     # Embed the query using Jina API
@@ -136,12 +149,10 @@ def retrieve_chunks(
     # STEP 5 — Return Final Chunks
     # ─────────────────────────────────────────
     # Build lookup map for quick access
-    chunk_map = {chunk_ids[i]: chunk_texts[i] for i in range(len(chunk_ids))}
-
     final_chunks = [
-        chunk_map[cid]
+        chunk_metadata[cid]
         for cid in sorted_chunk_ids
-        if cid in chunk_map
+        if cid in chunk_metadata
     ]
 
     return final_chunks

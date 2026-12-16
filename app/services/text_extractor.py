@@ -50,6 +50,12 @@ def _extract_pdf(file_path: str):
     return text
 
 
+def extract_pdf_pages(file_path: str) -> list[tuple[int, str]]:
+    """Return PDF page text paired with one-based page numbers."""
+    with fitz.open(file_path) as doc:
+        return [(index + 1, page.get_text()) for index, page in enumerate(doc)]
+
+
 def _extract_docx(file_path: str):
     doc = Document(file_path)
     return "\n".join(p.text for p in doc.paragraphs)

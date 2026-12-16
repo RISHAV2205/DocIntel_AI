@@ -2,7 +2,7 @@ from app.celery_app import celery_app
 from app.database import session_local
 from app import models
 from app.services.text_extractor import extract_text
-from app.services.document_processor import process_extracted_text
+from app.services.document_processor import process_document
 from app.services.embedding import EmbeddingService
 from app.services.storage import download_file  
  
@@ -41,23 +41,26 @@ def process_document_task(self, document_id: int):
             tmp.write(file_bytes)
             temp_file_path = tmp.name
 
-        # Step 2 — extract text
-        logger.info("Starting text extraction")
-        text_path = extract_text(temp_file_path)
-        document.extracted_text_path = text_path
-        db.commit()
+        try:
+            # Step 2 — extract text and preserve PDF page boundaries for chunking.
+            logger.info("Starting text extraction")
+            text_path = extract_text(temp_file_path)
+            document.extracted_text_path = text_path
+            db.commit()
 
-        os.remove(temp_file_path)
-
-        # Step 3 — clean and chunk
-        chunks = process_extracted_text(text_path)
+            # The source file must remain available until PDF pages are chunked.
+            chunks = process_document(temp_file_path, text_path)
+        finally:
+            if os.path.exists(temp_file_path):
+                os.remove(temp_file_path)
         logger.info(f"Created {len(chunks)} chunks")
 
         # Step 4 — embed and store
         batch_size = 32
         ob=EmbeddingService()
         for batch_start in range(0, len(chunks), batch_size):
-            batch = chunks[batch_start:batch_start + batch_size]
+            batch_records = chunks[batch_start:batch_start + batch_size]
+            batch = [text for _, text in batch_records]
             logger.info(f"Generating embeddings for batch "f"{batch_start // batch_size + 1}")
             embeddings = ob.generate_embeddings_batch(batch)
                
@@ -66,6 +69,7 @@ def process_document_task(self, document_id: int):
                     document_id=document.id,
                     chunk_index=batch_start + i,
                     chunk_text=chunk_text,
+                    page_number=batch_records[i][0],
                     embedding=vector
                 )
                 db.add(chunk)
