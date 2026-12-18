@@ -5,19 +5,52 @@
 DocIntel AI is a document question-answering application built around a FastAPI backend, a React frontend, PostgreSQL with pgvector, Redis and Celery workers, AWS S3, an embedding API, and an LLM API.
 
 ```mermaid
-flowchart LR
-    U[User] --> FE[React / Vite frontend]
-    FE -->|HTTPS or HTTP + JWT| API[FastAPI application]
-    API --> DB[(PostgreSQL + pgvector)]
-    API --> S3[(AWS S3 document objects)]
-    API --> R[(Redis broker/cache client)]
-    R --> CW[Celery worker]
-    CW --> S3
-    CW --> EMB[Embedding API]
-    CW --> DB
-    API --> EMB
-    API --> LLM[LLM API]
-    API --> DB
+flowchart TB
+    subgraph Client[Client]
+        User([User])
+        UI[React + Vite UI]
+        User --> UI
+    end
+
+    subgraph Backend[Application backend]
+        API[FastAPI API]
+        Auth[JWT authentication and ownership checks]
+        Chat[Chat and query services]
+        Ingest[Document upload service]
+        API --> Auth
+        Auth --> Chat
+        Auth --> Ingest
+    end
+
+    subgraph Async[Background indexing]
+        Redis[(Redis task broker)]
+        Worker[Celery worker]
+        Extract[Extract text and preserve PDF pages]
+        Chunk[Clean and create page-aware chunks]
+        Redis --> Worker --> Extract --> Chunk
+    end
+
+    subgraph Data[Data stores]
+        DB[(PostgreSQL + pgvector)]
+        S3[(AWS S3 originals)]
+    end
+
+    Embed[Embedding API]
+    LLM[LLM API]
+
+    UI <-->|JSON / SSE; bearer JWT| API
+    Ingest -->|store original| S3
+    Ingest -->|document row| DB
+    Ingest -->|enqueue task| Redis
+    Worker -->|download original| S3
+    Chunk -->|chunk vectors| Embed
+    Embed -->|embeddings| Worker
+    Worker -->|chunks, pages, vectors, status| DB
+    Chat <-->|history and hybrid retrieval| DB
+    Chat -->|question embedding| Embed
+    Embed -->|query vector| Chat
+    Chat -->|context + history + citation labels| LLM
+    LLM -->|generated answer| Chat
 ```
 
 The frontend is a single-page React app. FastAPI owns authentication, document and chat APIs, retrieval orchestration, and calls to external AI services. PostgreSQL stores application records, messages, chunk text, page metadata, and vectors. Uploaded originals are stored in S3. Celery handles document indexing asynchronously, using Redis as its broker.
@@ -38,6 +71,8 @@ The frontend is a single-page React app. FastAPI owns authentication, document a
 | Alembic | Database schema migrations | `alembic/` |
 
 ## 3. Document upload and indexing
+
+This sequence expands the **document upload** path in the system diagram.
 
 ```mermaid
 sequenceDiagram
@@ -72,6 +107,8 @@ The upload service validates the extension, stores the file in S3, creates a `Do
 The worker downloads the source to a temporary file. PDF extraction reads each page independently and chunking keeps each chunk associated with a one-based `page_number`. TXT and DOCX chunks have a null page number because the current extractors do not provide dependable page boundaries. Chunk embeddings are generated in batches and stored on `DocumentChunk` rows.
 
 ## 4. Query and answer generation
+
+This sequence expands the **chat and retrieval** path in the system diagram.
 
 ```mermaid
 sequenceDiagram
